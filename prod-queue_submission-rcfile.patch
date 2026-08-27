@@ -1,0 +1,93 @@
+diff --git a/plugins/utils/queue_submission.py b/plugins/utils/queue_submission.py
+index 93a568e..ebca421 100644
+--- a/plugins/utils/queue_submission.py
++++ b/plugins/utils/queue_submission.py
+@@ -132,10 +132,32 @@ def queue_submission(
+     )
+ 
+     script_remote = f"{workspace}/{script_basename}"
++    # Qsub a thin wrapper instead of the user script directly, so the job records
++    # its own exit code to <tmp_base>/.sge_rc/<job_id>.rc via SGE's $JOB_ID env
++    # var. watch_sge_job reads that file instead of qacct, whose accounting DB
++    # hangs for minutes on this cluster. `exit $rc` preserves the job's real exit
++    # for SGE, so the qacct fallback still sees the correct status if needed.
++    rc_dir = f"{get_remote_tmp_base()}/.sge_rc"
++    wrapper_remote = f"{workspace}/{ti.task_id}.wrap.sh"
++    wrapper = (
++        "#!/bin/bash\n"
++        f"/bin/bash {script_remote}\n"
++        "rc=$?\n"
++        f"mkdir -p {rc_dir}\n"
++        f'echo "$rc" > {rc_dir}/"$JOB_ID".rc\n'
++        "exit $rc\n"
++    )
++    wrapper_payload = base64.b64encode(wrapper.encode()).decode()
++    run_remote(
++        hook,
++        f"echo {wrapper_payload} | base64 -d > {wrapper_remote}",
++        timeout=SETUP_TIMEOUT,
++    )
++    run_remote(hook, f"chmod a+rx {wrapper_remote}", timeout=CHMOD_TIMEOUT)
+     qsub_cmd = (
+         f"qsub -N {task_job_name} -l qname={qname} -pe peXMAS {num_slots} "
+         f"-wd {workspace} -o {stdout_log} -e {stderr_log} "
+-        f"-S /bin/bash {script_remote}"
++        f"-S /bin/bash {wrapper_remote}"
+     )
+     out, _ = run_remote(hook, qsub_cmd, timeout=QSUB_TIMEOUT)
+     match = re.search(r"job[-\s]+(\d+)", out, re.I)
+@@ -156,10 +178,12 @@ def watch_sge_job(
+     poll_interval: int = 30,
+     **context,
+ ) -> str:
+-    """Poll until qstat -j job_id is gone, then check the SGE accounting record.
++    """Poll until qstat -j job_id is gone, then check the job's exit code.
+ 
+-    Raises RuntimeError if qacct reports a non-zero ``exit_status`` or
+-    ``failed`` field for the job, so a script that exits non-zero (e.g. set -e
++    Reads the exit code the queue_submission wrapper recorded to
++    <tmp_base>/.sge_rc/<job_id>.rc; falls back to the qacct accounting record
++    only when that file is missing (e.g. an SGE-killed job). Raises RuntimeError
++    on a non-zero exit status, so a script that exits non-zero (e.g. set -e
+     tripped, command not found) is surfaced instead of being silently swallowed
+     by downstream tasks.  Does not remove the workspace; use
+     queue_submission_clean_up after.
+@@ -178,6 +202,38 @@ def watch_sge_job(
+         time.sleep(poll_interval)
+     print(f"SGE job {job_id} finished.")
+ 
++    # The queue_submission wrapper made the job record its own exit code to
++    # <tmp_base>/.sge_rc/<job_id>.rc (via SGE's $JOB_ID). Read that single file
++    # first — instant — instead of qacct, whose accounting DB hangs for minutes
++    # on this cluster. A short poll covers the fs flush after queue-exit.
++    rc_file = f"{get_remote_tmp_base()}/.sge_rc/{job_id}.rc"
++    rc_value = ""
++    for _ in range(6):
++        try:
++            out, rc_exit = run_remote(hook, f"cat {rc_file} 2>/dev/null", timeout=run_timeout)
++        except Exception as exc:
++            print(f"SGE job {job_id}: rc-file read failed ({exc!r}); retrying.")
++            time.sleep(5)
++            continue
++        if rc_exit == 0 and out.strip():
++            rc_value = out.strip()
++            break
++        time.sleep(5)
++
++    if rc_value:
++        try:
++            run_remote(hook, f"rm -f {rc_file}", timeout=CHMOD_TIMEOUT)
++        except Exception:
++            pass
++        if rc_value != "0":
++            raise RuntimeError(f"SGE job {job_id} reported failure: exit_status={rc_value} (rc file)")
++        print(f"SGE job {job_id}: exit_status={rc_value} (rc file)")
++        return job_id
++
++    # rc file absent (job SGE-killed before the wrapper trailer ran, or an older
++    # submit without the wrapper) — fall back to the qacct accounting record.
++    print(f"SGE job {job_id}: rc file not found; falling back to qacct.")
++
+     # qacct populates with a small lag after qstat clears; retry briefly.
+     # qacct itself can hang on a busy SGE accounting DB; treat a timeout/SSH
+     # error as a transient miss rather than failing the task — the SGE job

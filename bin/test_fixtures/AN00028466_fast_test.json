@@ -1,0 +1,54 @@
+{
+  "data": [
+    {
+      "ordNo": "AN00000004",
+      "beforeOrdNo": null,
+      "ordGrdeNm": "FLEX",
+      "ordGrdeCd": "01",
+      "outsrcngOrdNo": null,
+      "deliveryInfo": "Endpoint* : 446d88-b39f-40fa-8577-19317c69760",
+      "cstmrName": "John Roe",
+      "pltfomNm": "NovaSeqX",
+      "libReslRsnNm": "sFTP",
+      "expcMems": "202604",
+      "cmplPrearngeDt": "2026-04-21T04:00:00",
+      "biTat": "2026-04-07T00:00:00",
+      "pilotYnNm": "FLEX",
+      "ordUntRptNm": "Per Order",
+      "dataqcDivNm": null,
+      "smplSpeNm": "Homo sapiens(human)",
+      "applionTypeNm": "Whole Genome Resequencing",
+      "libKitNm": "TruSeq DNA PCR Free (350)",
+      "otd4M": "20260415",
+      "smplStatCd": "DNA",
+      "smplCnt": 1,
+      "libCnt": 1,
+      "cancelCnt": 0,
+      "resrveCnt": 0,
+      "yieldPassCnt": 1,
+      "anLibCnt": 0,
+      "cnftDttm": "2026-03-29T22:52:00",
+      "anlyWorkUserNm": null,
+      "plateStatFlag": null,
+      "yieldCheckFlag": null,
+      "anlyWorkUserId": null,
+      "anlyInfoNm": "[Analysis] Dragen_WGS_30X",
+      "prfmUnusCntn": null,
+      "cntn": null,
+      "libInfo": {
+        "libId": [
+          "AL000000002"
+        ],
+        "libName": [
+          "2204-CCAE"
+        ]
+      },
+      "applionTypeCd": "WGR",
+      "biComment": null,
+      "autoTranYn": null,
+      "email1": "test@example.com",
+      "rlibCompleted": 0
+    }
+  ],
+  "error": null
+}

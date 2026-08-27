@@ -1,0 +1,15 @@
+#!/bin/bash
+run_dir=${1:-20260205_LH00160_0669_A23G72CLT4}
+dir_num=${2:-1}
+lane=${3:-1}
+demux_root_path=/lustre1/NovaseqX0?/${run_dir}
+demux_path=/shared/Pipeline/NovaSeqX_0?/${run_dir}/Directory_${dir_num}
+undetermined_fq1=${demux_path}/Undetermined_S0_L00${lane}_R1_001.fastq.gz
+undetermined_fq2=${demux_path}/Undetermined_S0_L00${lane}_R2_001.fastq.gz
+interOp=${demux_path}/Interop${lane}
+stats=${demux_path}/Stats${lane}
+reports=${demux_path}/Reports${lane}
+bcls=${demux_root_path}/Data/Intensities/BaseCalls/L00${lane}
+runParam_xml=${demux_root_path}/RunParameters.xml
+RTA_txt=${demux_root_path}/RTAComplete.txt
+RunInfo_xml=${demux_root_path}/RunInfo.xml

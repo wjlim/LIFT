@@ -1,0 +1,28 @@
+# Run options for nf-core/taxprofiler, consumed by lift_nfcore_taxprofiler_analysis / lift_nfcore_common.
+# Staged offline at /data/shared/Tools/nfcore_offline/pipelines/taxprofiler-2.0.1.
+# The per-order `input` samplesheet is injected at submit time (built from the order's fastqs).
+#
+# taxprofiler has NO genome/fasta/gtf concept — it takes a `databases` sheet. Kaiju is DISABLED
+# here because it uses too much memory/CPU on this cluster (run_kaiju: false, no kaiju db).
+
+pipeline: taxprofiler
+revision: "2.0.1"         # MUST be a pinned tag — offline cache key. Never a branch.
+profile: "singularity"    # cluster bits come from -c conf/hpc_sge.config.
+
+nextflow_opts:
+  - "-resume"
+
+params:
+  # Database sheet listing the tool DBs to run (Kraken2/Bracken/MetaPhlAn/...), staged in the
+  # image store. Kaiju rows in this sheet are ignored while run_kaiju is false.
+  databases: /data/shared/Tools/nfcore_offline/databases/taxprofiler/databases.production.csv
+
+  perform_shortread_qc: true
+
+  # Profilers
+  run_kraken2: true
+  run_bracken: true
+  run_metaphlan: true
+  run_kaiju: false          # DISABLED — kaiju is too resource-heavy on this cluster.
+
+  run_profile_standardisation: true

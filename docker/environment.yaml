@@ -1,0 +1,17 @@
+# Conda environment for datatransfer_conn (dv_healthomics_preprocess)
+# Used by AWS HealthOmics Ultima DV pipeline: merge CRAMs, subsample, index, S3 transfer.
+# See: docs/aws_healthomics_automation_pipeline.md (§0, §3.3, §3.4, §4, §5–9)
+
+name: dv_healthomics_preprocess
+
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+
+dependencies:
+  - python>=3.9
+  # CRAM merge, subsampling (samtools view -s), .crai indexing
+  - samtools
+  # S3 upload/download/delete from datatransfer host (Upload to S3, Download results, Delete on S3)
+  - awscli

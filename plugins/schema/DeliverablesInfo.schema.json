@@ -1,0 +1,168 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "/data/shared/BI_Analysis/datatransfer/LIMSync/API.schema.json",
+    "title": "Deliverables Info Schema",
+    "description": "Schema for deliverables info data structure",
+    "type": "object",
+    "required": ["data"],
+    "properties": {
+        "data": {
+            "type": "object",
+            "required": ["orderInfo", "libInfo"],
+            "properties": {
+                "orderInfo": {
+                    "type": "object",
+                    "required": ["processingType", "numberOfSamples"],
+                    "properties": {
+                        "processingType": {
+                            "type": "string",
+                            "description": "Processing type: 'byOrder' or 'bySample' or 'byLane'",
+                            "enum": ["byOrder", "bySample", "byLane"]
+                        },
+                        "deliverables": {
+                            "type": "object",
+                            "properties": {
+                                "type": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "enum": ["bcl", "Undetermined", "fastq_index", "fastq", "bam", "cram", "vcf", "demux_summary"],
+                                    "description": "Deliverable types: 'bcl', 'Undetermined', 'fastq_index', 'fastq', 'bam', 'cram', 'vcf', 'etc.'"
+                                },
+                                "transferInfo": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "description": "Transfer type: 'FTP', 'AWS', 'GCP', 'Basespace', 'Globus', 'HDD', etc."
+                                        },
+                                        "endpoint": {
+                                            "type": "string",
+                                            "description": "Transfer endpoint URL (e.g., 'ftp://example.com', 's3://example.com', 'gs://example.com', etc.)"
+                                        },
+                                        "username": {
+                                            "type": "string",
+                                            "description": "Username or access key (AWS Access Key ID, GCP Service Account Key, Basespace API Key, Globus Client ID, HDD Username)"
+                                        },
+                                        "password": {
+                                            "type": "string",
+                                            "description": "Password or secret key (AWS Secret Access Key, GCP Service Account Key, Basespace API Key, Globus Client Secret, HDD Password)"
+                                        },
+                                        "path": {
+                                            "type": "string",
+                                            "description": "Path to data (e.g., '/path/to/data')"
+                                        }
+                                    },
+                                    "required": ["type", "endpoint"]
+                                },
+                                "readLength": {
+                                    "type": "object",
+                                    "properties": {
+                                        "pairedEnd": {
+                                            "type": "boolean",
+                                            "description": "Whether the read is paired-end"
+                                        },
+                                        "length": {
+                                            "type": "integer",
+                                            "description": "Read length (e.g., 151)",
+                                            "minimum": 1
+                                        }
+                                    },
+                                    "required": ["pairedEnd", "length"]
+                                }
+                            }
+                        },
+                        "numberOfSamples": {
+                            "type": "integer",
+                            "description": "Number of samples",
+                            "minimum": 0
+                        },
+                        "application": {
+                            "type": "string",
+                            "enum": ["runOnly", "WES", "WGS", "WTS", "single-cell", "etc."],
+                            "description": "Application type: 'runOnly', 'WES', 'WGS', 'WTS', 'single-cell', 'etc.'"
+                        },
+                        "customOrderRequests": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Custom order requests (e.g., 'interOp_summary', 'split_lanes', etc.)"
+                        },
+                        "dataRetention": {
+                            "type": "string",
+                            "description": "Data retention period. Supports various formats: days (e.g., '1D', '30D', '90D'), months (e.g., '1M', '3M', '6M'), years (e.g., '1Y', '2Y'), or any date format"
+                        },
+                        "directoryStructure": {
+                            "type": "string",
+                            "description": "Directory structure type: 'order', 'sample', 'order_sample', 'sample_order', etc."
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "sampleInfo": {
+                    "type": "object",
+                    "required": ["sampleName", "sampleId", "sampleStatus"],
+                    "properties": {
+                        "sampleName": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Array of sample names (e.g., 'sample1', 'sample2', 'sample3', ...)"
+                        },
+                        "sampleId": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Array of sample IDs (e.g., 'sampleID1', 'sampleID2', 'sampleID3', ...)",
+                            "pattern": "AS000[0-9]{6}"
+                        },
+                        "sampleStatus": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": ["pending", "processing", "completed", "failed", "hold", "cancelled"]
+                            },
+                            "description": "Array of sample statuses: 'pending', 'processing', 'completed', 'failed', 'hold', 'cancelled', ..."
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "libInfo": {
+                    "type": "object",
+                    "required": ["libId", "libStatus"],
+                    "properties": {
+                        "libId": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Array of library IDs"
+                        },
+                        "libName": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Array of library names"
+                        },
+                        "libStatus": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": ["pending", "processing", "completed", "failed", "hold", "cancelled"]
+                            },
+                            "description": "Array of library statuses"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        }
+    },
+    "additionalProperties": false
+}

@@ -1,0 +1,24 @@
+# Run options for nf-core/rnaseq, consumed by lift_nfcore_rnaseq_analysis / lift_nfcore_common.
+# Pipeline staged at /data/shared/Tools/nfcore_offline/pipelines/rnaseq-3.26.0 (via ssh_remote_server).
+# The per-order `input` samplesheet is injected at submit time (built from the order's fastqs).
+
+pipeline: rnaseq
+revision: "3.26.0"        # MUST be a pinned tag — offline cache key. Never a branch.
+profile: "singularity"    # cluster bits (SGE executor, queues) come from -c conf/hpc_sge.config.
+
+nextflow_opts:
+  - "-resume"
+  # subread featureCounts aborts when the local GRCh38 GTF lacks a `gene_biotype` attribute
+  # ("failed to find the gene identifier attribute"). Skip the biotype QC subworkflow. Passed as a
+  # CLI `--param` (not a top-level cfg key) because params_file mode only forwards nextflow_opts +
+  # params_file; CLI overrides the params-file (see build_head_script in lift_nfcore_common.py).
+  - "--skip_biotype_qc"
+  # Don't publish the reference genome + STAR/aligner index into lift_results/genome/. The staged
+  # params-file turns save_reference on, but that copy is huge and useless in the deliverable (the
+  # index is already cached in the work dir for -resume). CLI overrides the params-file, so this
+  # forces it off. Nextflow coerces the literal `false` to a boolean.
+  - "--save_reference false"
+
+# Curated genome/QC param set staged in the image store (local GRCh38 refs, full figure set —
+# no `--genome` s3 trap). Used as the base `-params-file`; the per-order `--input` overrides it.
+params_file: /data/shared/Tools/nfcore_offline/genomes/GRCh38/grch38_local.params.yaml

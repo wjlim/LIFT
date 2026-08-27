@@ -1,0 +1,55 @@
+
+Acme BI
+
+Report submission API
+
+Introduction
+For every order, a report must be uploaded to LIMS upon completion. BI operators have downloaded the report to their local PCs and manually uploaded it via the LIMS GUI. However, this process is cumbersome and can be unstable depending on network conditions. Therefore, this API that allows direct report uploads from the BI server to LIMS is expected to significantly improve work efficiency.
+**NOTE: This will only work when the order is registered in “Analysis Work List” already.
+API Specification
+Method: POST
+Endpoint: https://api.example.com/api/private/ngsOrd/uploadAnalysisWorkReport
+Content-Type: application/json
+Request Structure:
+{
+"orderNo": "AN00000013",
+"filePath": "/data/lims3_data_real/bi/Reports/{filename}"
+}
+Success Example:
+{
+"data": {"Result":"Success"},
+"error": "null"
+}
+Prerequisite:
+The report file to be uploaded must be in the /data/Reports/.
+(The path only can be accessed via lims02 server.)
+
+IMPORTANT (LIMS API quirk): the file is PLACED at /data/Reports/, but the API `filePath`
+must be sent as /data/lims3_data_real/bi/Reports/{filename} — the mount point the LIMS
+backend resolves for the same file. The two paths are NOT interchangeable in the request.
+
+How to use
+Place the report file into /data/Reports/.
+
+Call API like,
+
+
+curl -k -X POST https://api.example.com/api/private/ngsOrd/uploadAnalysisWorkReport \
+-H "Content-Type: application/json" \
+-H "x-api-key: REPLACE_WITH_YOUR_LIMS_API_KEY" \
+-d '{
+"ordNo": "AN00000014",
+"filePath": "/data/lims3_data_real/bi/Reports/AN00000014.pdf"
+}'
+
+
+Then the report will be uploaded on LIMS.
+
+
+Note:
+The API also works fine on servers other than lims02 (Confirmed at compute245, data273).
+A newer report will overwrite an older one.
+
+Additional information
+
+For additional information regarding API, please visit https://api.example.com.

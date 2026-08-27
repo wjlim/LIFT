@@ -1,0 +1,110 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "/data/shared/BI_Analysis/datatransfer/LIMSync/Webhook.schema.json",
+    "title": "Sample Update Schema",
+    "description": "Schema for sample update payload structure",
+    "type": "object",
+    "properties": {
+        "data": {
+            "type": "object",
+            "properties": {
+                "sampleInfo": {
+                    "type": "object",
+                    "required": ["sampleID", "sampleName", "Deliverables"],
+                    "properties": {
+                        "sampleID": {
+                            "type": "string",
+                            "description": "Sample ID"
+                        },
+                        "sampleName": {
+                            "type": "string",
+                            "description": "Sample name"
+                        },
+                        "Deliverables": {
+                            "type": "object",
+                            "required": ["type", "status", "path", "size", "numberOfFiles", "createdAt", "updatedAt"],
+                            "properties": {
+                                "type": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "enum": ["fastq", "bam", "cram", "vcf"]
+                                    },
+                                    "description": "Deliverable types: 'fastq', 'bam', 'cram', 'vcf'"
+                                },
+                                "status": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "enum": ["processing", "transferred", "error", "deleted", "archived"]
+                                    },
+                                    "description": "Status of deliverables: 'processing', 'transferred', 'error', 'deleted', 'archived'"
+                                },
+                                "path": {
+                                    "type": "string",
+                                    "description": "Path to data (e.g., '/path/to/data')"
+                                },
+                                "size": {
+                                    "type": "integer",
+                                    "description": "The biggest file size in the deliverables (in bytes)",
+                                    "minimum": 0
+                                },
+                                "numberOfFiles": {
+                                    "type": "integer",
+                                    "description": "The number of files in the deliverables",
+                                    "minimum": 0
+                                },
+                                "createdAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "description": "Creation timestamp in ISO 8601 format (e.g., '2026-01-22T12:00:00.000Z')"
+                                },
+                                "updatedAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "description": "Last update timestamp in ISO 8601 format (e.g., '2026-01-22T12:00:00.000Z')"
+                                },
+                                "deletedAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "description": "Deletion timestamp in ISO 8601 format (e.g., '2026-01-22T12:00:00.000Z'). Optional, only present if deleted."
+                                }
+                            },
+                            "additionalProperties": false
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "error": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "description": "Error message"
+                },
+                "code": {
+                    "type": "string",
+                    "description": "Error code"
+                },
+                "details": {
+                    "type": "string",
+                    "description": "Error details"
+                }
+            },
+            "required": ["message", "code"],
+            "additionalProperties": false
+        }
+    },
+    "anyOf": [
+        {
+            "required": ["data"]
+        },
+        {
+            "required": ["error"]
+        }
+    ],
+    "additionalProperties": false
+}

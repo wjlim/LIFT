@@ -1,0 +1,21 @@
+[project]
+name = "lift"
+version = "0.1.0"
+description = "LIMS integration and Flow Transmitter"
+readme = "README.md"
+requires-python = ">=3.14.2"
+dependencies = [
+    "pandas>=3.0.0",
+    "requests>=2.32.5",
+    "pydantic>=2.0.0",
+    "jsonschema>=4.26.0",
+    "openpyxl>=3.1.0",
+]
+
+[tool.pytest.ini_options]
+markers = [
+    "aws_integration: requires TEST_AWS_ACCESS_KEY_ID + TEST_AWS_SECRET_ACCESS_KEY env vars",
+    "gcp_integration: requires GOOGLE_APPLICATION_CREDENTIALS env var (path to service account JSON)",
+    "globus_integration: requires DATATRANSFER_SSH_* + LIFT_TRANSFER_GLOBUS_ENDPOINT_* env vars",
+    "ftp_integration: requires DATATRANSFER_SSH_* env vars and accessible FTP server",
+]

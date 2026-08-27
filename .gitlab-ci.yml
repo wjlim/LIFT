@@ -1,0 +1,159 @@
+# ---------------------------------------------------------------------------
+# GitLab CI/CD for LIFT (Airflow 3)
+#
+# 1. validate: DAG import check (DagBag) — fast, catches syntax errors.
+# 2. integration: End-to-end test against live Docker Compose stack.
+# Runner: shell executor on gatekeeper.
+# ---------------------------------------------------------------------------
+
+stages:
+  - validate
+  - integration
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: "sqlite:////tmp/airflow_ci.db"
+
+cache:
+  paths:
+    - .pip-cache/
+
+validate:dags:
+  stage: validate
+  before_script:
+    - /usr/bin/python3 -m pip install --quiet apache-airflow==3.1.7
+        apache-airflow-providers-ssh
+        apache-airflow-providers-postgres
+        gspread google-auth
+    - /usr/bin/python3 -m airflow db migrate
+  script:
+    - /usr/bin/python3 scripts/validate_dags.py
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# Fast, no cluster: mocks SGE/SSH/DB. Guards the nf-core submit/monitor contract + the flex_seq
+# branch wiring (applion_type -> pipeline, samplesheet formats, low.q head, LIMS MultiQC name,
+# kaiju disabled). A real pipeline run is hours, so it is never exercised here.
+unit:nfcore:
+  stage: validate
+  before_script:
+    - /usr/bin/python3 -m pip install --quiet apache-airflow==3.1.7
+        apache-airflow-providers-ssh
+        apache-airflow-providers-postgres
+        pyyaml pytest
+  script:
+    # The pytest also loads every plugins/nf-core_configs/*.yaml and asserts a pinned revision.
+    - /usr/bin/python3 -m pytest -q tests/test_lift_nfcore_module.py
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# Plugin unit tests: covers all tests/ EXCEPT test_lift_nfcore_module.py (already run by
+# unit:nfcore, which also validates pinned nf-core config revisions). pyyaml is omitted — it is
+# only needed for the nf-core config loading in unit:nfcore, not for this subset.
+unit:plugins:
+  stage: validate
+  before_script:
+    - /usr/bin/python3 -m pip install --quiet apache-airflow==3.1.7
+        apache-airflow-providers-ssh
+        apache-airflow-providers-postgres
+        pytest
+  script:
+    - /usr/bin/python3 -m pytest -q tests/ --ignore=tests/test_lift_nfcore_module.py
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# Shared base for every integration job. They need EXCLUSIVE access to the dev Airflow stack
+# (restart Airflow, seed the shared prod DB, trigger delivery DAGs), so resource_group serializes
+# them across every pipeline AND job — concurrent runs clobber each other's CI_<id> delivery runs
+# (via _clear_stale_delivery_runs) and, when two jobs share a CI_PIPELINE_ID, collide on the
+# CI_FLEXSEQ_<id> run_id. Leaf jobs set CI_ORDERS (which delivery path), rules, and timeout.
+.integration_base:
+  stage: integration
+  resource_group: lift_integration_stack
+  needs:
+    - validate:dags
+  variables:
+    # Airflow API (dev stack on gatekeeper, host-side port)
+    AIRFLOW_API_URL: "http://localhost:8091"
+    AIRFLOW_API_USER: "airflow"
+    AIRFLOW_API_PASSWORD: "airflow"
+    # Production DB (host-side access via mapped port)
+    PRODUCTION_DB_HOST: "localhost"
+    PRODUCTION_DB_PORT: "5443"
+    PRODUCTION_DB_USER: "prod_user"
+    PRODUCTION_DB_PASSWORD: "bi1202!"
+    PRODUCTION_DB_NAME: "production_db"
+  script:
+    - /usr/bin/python3 scripts/integration_test.py
+
+.auto_rules: &auto_rules
+  - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  - if: $CI_COMMIT_BRANCH == "main"
+
+# Manual + allow_failure (skipped by default, non-blocking). Kept anchor name; also used by wgs/rol.
+.nfcore_manual_rules: &nfcore_manual_rules
+  - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    when: manual
+    allow_failure: true
+  - if: $CI_COMMIT_BRANCH == "main"
+    when: manual
+    allow_failure: true
+
+# The end-to-end test is split by delivery scenario (CI_ORDERS) so each job seeds/triggers/monitors
+# ONE order and finishes well within TIMEOUT_MONITOR. flexseq is light → runs every MR; the ILMN
+# WGS/ROL paths do heavy real SGE QC (sqs/fastqc/report) → manual, run on demand. rules are set on
+# each leaf explicitly (extends alone did NOT reliably override the auto rules in GitLab here).
+integration:test:flexseq:
+  extends: .integration_base
+  variables:
+    CI_ORDERS: flexseq
+  rules: *auto_rules
+  # 70m to match wgs/rol: flexseq also runs the qsub-smoke phase and stages the ROL/WGS
+  # analysis structure, so on a laggy-HPC day (repeated 120s SSH timeouts) the run + cleanup
+  # can exceed 40m even when the test itself passes. The prior 40m killed cleanup mid-sweep.
+  timeout: 70m
+
+integration:test:wgs:
+  extends: .integration_base
+  variables:
+    CI_ORDERS: wgs
+  rules: *nfcore_manual_rules
+  timeout: 70m
+
+integration:test:rol:
+  extends: .integration_base
+  variables:
+    CI_ORDERS: rol
+  rules: *nfcore_manual_rules
+  timeout: 70m
+
+# integration:test:flexseq:nfcore:* — the flexseq path, but the FLEXSEQ order is seeded with an
+# applion_type_nm (via CI_NFCORE_PIPELINE) so flex_seq_delivery's nf-core branch actually RUNS the
+# pipeline on the HPC (nfcore_resolve → samplesheet → run → zip) and delivers it. Real, heavy
+# Nextflow run → manual + allow_failure. CI_ORDERS=flexseq keeps it to the flex-seq path.
+.integration_nfcore:
+  extends: .integration_base
+  variables:
+    CI_ORDERS: flexseq
+  rules: *nfcore_manual_rules
+  # Real offline Nextflow run on a loaded HPC (rnaseq/taxprofiler) routinely needs >70m.
+  # Give the job enough headroom that integration_test.py's TIMEOUT_MONITOR (130m, set
+  # below) is what bounds the wait — so we get a clean TimeoutError + cleanup rather than
+  # a hard GitLab kill mid-run.
+  timeout: 150m
+
+integration:test:flexseq:nfcore:rnaseq:
+  extends: .integration_nfcore
+  variables:
+    CI_NFCORE_PIPELINE: rnaseq
+  rules: *nfcore_manual_rules
+
+integration:test:flexseq:nfcore:taxprofiler:
+  extends: .integration_nfcore
+  variables:
+    CI_NFCORE_PIPELINE: taxprofiler
+  rules: *nfcore_manual_rules

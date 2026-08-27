@@ -1,0 +1,12 @@
+static/
+graphify-out/
+**/*.pyc
+**/__pycache__/**
+**/*.log
+.env
+uv.lock
+.venv
+**/*.gz
+**/*.sql
+logs/**
+cache/

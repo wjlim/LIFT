@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MultiQC Reports — LIFT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #f4f6f9;
+      --surface:  #ffffff;
+      --border:   #e2e8f0;
+      --text:     #1a202c;
+      --muted:    #8896a7;
+      --accent:   #0b8c84;
+      --accent2:  #e6f7f6;
+      --row-hover:#f0fbfa;
+      --shadow:   0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────────────────── */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 32px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .logo {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .logo-lift { font-size: 15px; font-weight: 600; color: var(--muted); letter-spacing: .04em; }
+    .logo-sep  { font-size: 15px; color: var(--border); }
+    .logo-mqc  { font-size: 15px; font-weight: 600; color: var(--accent); }
+
+    .search-wrap {
+      flex: 1;
+      max-width: 380px;
+      position: relative;
+    }
+    .search-wrap svg {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+    }
+    input[type="search"] {
+      width: 100%;
+      padding: 9px 14px 9px 34px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: inherit;
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s, background .15s;
+      -webkit-appearance: none;
+    }
+    input[type="search"]:focus { border-color: var(--accent); background: var(--surface); }
+    input[type="search"]::placeholder { color: var(--muted); }
+
+    .count {
+      margin-left: auto;
+      font-size: 12.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* ── Dashboard ───────────────────────────────────────── */
+    .dashboard {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 28px 24px 0;
+    }
+
+    .dashboard-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .dashboard-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .dashboard-toggle {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--accent);
+      background: var(--accent2);
+      border: none;
+      border-radius: 5px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 500;
+      transition: background .12s;
+    }
+    .dashboard-toggle:hover { background: #c9efed; }
+
+    .dashboard-body { }
+    .dashboard-body.collapsed { display: none; }
+
+    .dashboard-note {
+      margin-top: 12px;
+      padding: 10px 16px;
+      background: var(--accent2);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .dashboard-note strong { color: var(--text); font-weight: 600; }
+
+    /* Q30 trend + 3 heatmaps */
+    .chart-grid-trend {
+      margin-bottom: 16px;
+    }
+    .chart-grid-heatmaps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px 12px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .chart-card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: .07em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .chart-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 120px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    /* ── Main layout ─────────────────────────────────────── */
+    main { max-width: 1100px; margin: 0 auto; padding: 28px 24px 60px; }
+
+    /* ── Column headers ──────────────────────────────────── */
+    .col-head {
+      display: grid;
+      grid-template-columns: 108px 108px 120px 1fr;
+      gap: 12px;
+      padding: 0 18px 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--muted);
+    }
+
+    /* ── Report list ─────────────────────────────────────── */
+    #list { display: flex; flex-direction: column; gap: 5px; }
+
+    .row {
+      display: grid;
+      grid-template-columns: 108px 108px 120px 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 13px 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      text-decoration: none;
+      color: inherit;
+      box-shadow: var(--shadow);
+      transition: border-color .12s, background .12s, transform .12s;
+      cursor: pointer;
+    }
+    .row:hover {
+      border-color: var(--accent);
+      background: var(--row-hover);
+      transform: translateX(3px);
+    }
+
+    .cell-date {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--accent);
+      letter-spacing: .02em;
+    }
+    .cell-inst {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .cell-fc {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .cell-run {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+    .run-name {
+      font-size: 12.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .open-tag {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--accent2);
+      border-radius: 5px;
+      padding: 2px 8px;
+      opacity: 0;
+      transition: opacity .12s;
+    }
+    .row:hover .open-tag { opacity: 1; }
+
+    /* ── Sentinel / loading ──────────────────────────────── */
+    #sentinel {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 64px;
+      margin-top: 8px;
+    }
+    .spinner {
+      width: 22px; height: 22px;
+      border: 2.5px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .65s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .end-msg, .empty-msg, .error-msg {
+      text-align: center;
+      padding: 60px 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .error-msg { color: #e05252; }
+
+    @media (max-width: 900px) {
+      .chart-grid-heatmaps { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      header { padding: 12px 16px; }
+      main { padding: 20px 12px 60px; }
+      .col-head, .row { grid-template-columns: 90px 1fr; }
+      .col-head :nth-child(2), .col-head :nth-child(3),
+      .row .cell-inst, .row .cell-fc { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <a class="logo" href="">
+    <span class="logo-lift">LIFT</span>
+    <span class="logo-sep">/</span>
+    <span class="logo-mqc">MultiQC</span>
+  </a>
+  <div class="search-wrap">
+    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="9" cy="9" r="7"/><line x1="15" y1="15" x2="19" y2="19"/>
+    </svg>
+    <input type="search" id="search" placeholder="Search runs, instruments…" autocomplete="off" />
+  </div>
+  <div class="count" id="count"></div>
+</header>
+
+<!-- ── Dashboard ─────────────────────────────────────────────────────────── -->
+<section class="dashboard">
+  <div class="dashboard-header">
+    <span class="dashboard-title">Run Quality Dashboard</span>
+    <button class="dashboard-toggle" id="dashToggle">Hide</button>
+  </div>
+  <div class="dashboard-body" id="dashBody">
+
+    <!-- Chart 1: Q30 trend line -->
+    <div class="chart-card chart-grid-trend">
+      <div class="chart-card-title">Q30 Average (All Lanes · Read 1 &amp; Read 4)</div>
+      <div id="chart-q30-trend"></div>
+    </div>
+
+    <!-- Charts 2-4: Heatmaps -->
+    <div class="chart-grid-heatmaps">
+      <div class="chart-card">
+        <div class="chart-card-title">Pass Filter % — by Lane</div>
+        <div id="chart-pf-heatmap"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">Occupied % — by Lane</div>
+        <div id="chart-occ-heatmap"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">%≥Q30 — by Lane</div>
+        <div id="chart-q30-heatmap"></div>
+      </div>
+    </div>
+
+    <p class="dashboard-note">
+      <strong>R1</strong> = Read 1 (forward) &nbsp;·&nbsp;
+      <strong>R4</strong> = Read 4 (reverse) &nbsp;·&nbsp;
+      Reverse reads are labeled <strong>Read 4</strong> instead of Read 2 because
+      Reads 2 &amp; 3 are reserved for index reads (i7 / i5) in dual-indexed NovaSeq X runs.
+    </p>
+
+  </div><!-- /dashBody -->
+</section>
+
+<main>
+  <div class="col-head">
+    <span>Date</span>
+    <span>Instrument</span>
+    <span>Flow Cell</span>
+    <span>Run</span>
+  </div>
+  <div id="list"></div>
+  <div id="sentinel"><div class="spinner"></div></div>
+</main>
+
+<script>
+  /* ════════════════════════════════════════════════════════
+     Shared state (list + dashboard share the same search)
+  ════════════════════════════════════════════════════════ */
+  const PAGE    = 40;
+  const listEl  = document.getElementById('list');
+  const sentinel= document.getElementById('sentinel');
+  const countEl = document.getElementById('count');
+  const searchEl= document.getElementById('search');
+
+  let all = [], filtered = [], rendered = 0;
+  let ioActive = false;
+
+  /* Metrics state — populated by loadDashboard() */
+  let metricsAll   = [];   // all runs from /api/metrics (enriched with .inst)
+  let laneKeys     = [];   // stable across all runs
+  let laneLabels   = [];
+  let cutoffStr    = '';   // ISO date string, 3 months ago
+  let chartsReady  = false;
+  /* run_dir → instrument name (built from /api/files response) */
+  let instByRunDir = {};
+
+  /* ════════════════════════════════════════════════════════
+     Plotly constants
+  ════════════════════════════════════════════════════════ */
+  const PLOTLY_BASE = {
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor:  'rgba(0,0,0,0)',
+    font:  { family: "Inter, system-ui, sans-serif", size: 11, color: '#4a5568' },
+    margin: { t: 10, r: 10, b: 60, l: 72 },
+    hoverlabel: { bgcolor: '#1a202c', font: { color: '#fff', size: 12 } },
+  };
+  const AXIS_STYLE = {
+    gridcolor:     'rgba(0,0,0,0.07)',
+    zerolinecolor: 'rgba(0,0,0,0.1)',
+    tickfont: { size: 10 },
+  };
+  const PLOTLY_CFG = {
+    displayModeBar: false,
+    responsive: true,
+    typesetMath: false,
+  };
+  const DISCRETE_SPECTRAL = [
+    [0.00, '#9e0142'], [0.60, '#9e0142'],
+    [0.60, '#f46d43'], [0.70, '#f46d43'],
+    [0.70, '#fee090'], [0.80, '#fee090'],
+    [0.80, '#abdda4'], [0.90, '#abdda4'],
+    [0.90, '#66c2a5'], [0.95, '#66c2a5'],
+    [0.95, '#3288bd'], [1.00, '#3288bd'],
+  ];
+  const HM_COLORBAR = {
+    thickness: 12, len: 0.92, tickfont: { size: 9 },
+    tickvals: [0, 60, 70, 80, 90, 95, 100],
+    ticktext: ['0', '60', '70', '80', '90', '95', '100'],
+  };
+
+  /* ════════════════════════════════════════════════════════
+     Helper functions
+  ════════════════════════════════════════════════════════ */
+  function laneKey(label) {
+    const m = label.match(/Lane\s+(\d+)\s+-\s+Read\s+(\d+)/i);
+    return m ? parseInt(m[1]) * 100 + parseInt(m[2]) : 9999;
+  }
+  function shortLaneLabel(label) {
+    const m = label.match(/Lane\s+(\d+)\s+-\s+Read\s+(\d+)/i);
+    return m ? `L${m[1]} R${m[2]}` : label;
+  }
+  function shortRunLabel(run_dir) {
+    const parts = run_dir.split('_');
+    const raw   = parts[0] || '';
+    return raw.length === 8 ? `${raw.slice(4,6)}-${raw.slice(6,8)}` : raw;
+  }
+  function parse(f) {
+    const base  = f.name.replace(/\.sav_report\.multiqc\.html$/, '').replace(/\.html$/, '');
+    const parts = base.split('_');
+    const raw   = parts[0] || '';
+    const date  = raw.length === 8
+      ? `${raw.slice(0,4)}-${raw.slice(4,6)}-${raw.slice(6,8)}` : raw;
+    const inst  = f.instrument || parts[1] || '';
+    const fc    = parts[3] || '';
+    return { name: f.name, date, inst, fc, run: base,
+             multiqc_started_at: f.multiqc_started_at || null,
+             multiqc_done_at:    f.multiqc_done_at    || null };
+  }
+
+  /* ════════════════════════════════════════════════════════
+     Chart drawing — called with newPlot (init) or react (update)
+  ════════════════════════════════════════════════════════ */
+  function drawCharts(runs, plotFn) {
+    if (!runs || runs.length === 0) return;
+
+    const hmRaw  = runs.filter(r => r.date >= cutoffStr);
+    const hmRuns = hmRaw.length > 0 ? hmRaw : runs;
+
+    const allVals  = runs.map(r => r.run_dir);
+    const allTicks = runs.map(r => shortRunLabel(r.run_dir));
+    const hmVals   = hmRuns.map(r => r.run_dir);
+    const hmTicks  = hmRuns.map(r => shortRunLabel(r.run_dir));
+
+    const trendTrace = {
+      type: 'scatter', mode: 'lines+markers',
+      x: allVals,
+      y: runs.map(r => r.q30_avg != null ? +r.q30_avg.toFixed(2) : null),
+      text: allVals,
+      hovertemplate: '<b>%{text}</b><br>Q30 avg: %{y:.2f}%<extra></extra>',
+      line:   { color: '#0b8c84', width: 2 },
+      marker: { color: '#0b8c84', size: 5 },
+      connectgaps: false,
+    };
+    const trendLayout = {
+      ...PLOTLY_BASE,
+      height: 240,
+      margin: { t: 10, r: 16, b: 56, l: 56 },
+      yaxis: { ...AXIS_STYLE, title: { text: 'Q30 (%)', font: { size: 11 } }, rangemode: 'tozero' },
+      xaxis: { ...AXIS_STYLE, type: 'category', tickangle: -45, automargin: true,
+               tickvals: allVals, ticktext: allTicks },
+    };
+
+    function heatmapTrace(metric, unit = '%') {
+      const z    = laneKeys.map(lane => hmRuns.map(r => {
+        const v = r.lanes?.[lane]?.[metric];
+        return v != null ? +v.toFixed(2) : null;
+      }));
+      const text = laneKeys.map(lane => hmRuns.map(r => {
+        const v = r.lanes?.[lane]?.[metric];
+        return `<b>${r.run_dir}</b><br>${shortLaneLabel(lane)}: ${v != null ? v.toFixed(2) + unit : 'N/A'}`;
+      }));
+      return {
+        type: 'heatmap', x: hmVals, y: laneLabels, z, text,
+        hovertemplate: '%{text}<extra></extra>',
+        colorscale: DISCRETE_SPECTRAL, zmin: 0, zmax: 100, colorbar: HM_COLORBAR,
+      };
+    }
+    const hmLayout = {
+      ...PLOTLY_BASE,
+      height: 320,
+      margin: { t: 10, r: 68, b: 60, l: 52 },
+      xaxis: { ...AXIS_STYLE, type: 'category', tickangle: -60, automargin: true,
+               tickvals: hmVals, ticktext: hmTicks },
+      yaxis: { ...AXIS_STYLE, autorange: 'reversed', automargin: true },
+    };
+
+    plotFn('chart-q30-trend', [trendTrace],         trendLayout,  PLOTLY_CFG);
+    plotFn('chart-pf-heatmap',  [heatmapTrace('pf')],       hmLayout, PLOTLY_CFG);
+    plotFn('chart-occ-heatmap', [heatmapTrace('occupied')],  hmLayout, PLOTLY_CFG);
+    plotFn('chart-q30-heatmap', [heatmapTrace('q30')],       hmLayout, PLOTLY_CFG);
+  }
+
+  /* Filter metricsAll by the current search query */
+  function filterMetrics(q) {
+    const lq = q.toLowerCase().trim();
+    if (!lq) return metricsAll;
+    return metricsAll.filter(r => {
+      const fc = r.run_dir.split('_')[3] || '';
+      return r.run_dir.toLowerCase().includes(lq) ||
+             r.date.includes(lq) ||
+             r.inst.toLowerCase().includes(lq) ||
+             fc.toLowerCase().includes(lq);
+    });
+  }
+
+  /* ════════════════════════════════════════════════════════
+     Report list
+  ════════════════════════════════════════════════════════ */
+  function renderMore() {
+    if (rendered >= filtered.length) return;
+    const end  = Math.min(rendered + PAGE, filtered.length);
+    const frag = document.createDocumentFragment();
+    for (let i = rendered; i < end; i++) {
+      const r = filtered[i];
+      const a = document.createElement('a');
+      a.className = 'row';
+      a.href      = r.name;
+      a.target    = '_blank';
+      a.rel       = 'noopener noreferrer';
+      a.innerHTML =
+        `<span class="cell-date">${r.date}</span>` +
+        `<span class="cell-inst">${r.inst}</span>` +
+        `<span class="cell-fc">${r.fc}</span>` +
+        `<span class="cell-run">` +
+          `<span class="run-name">${r.run}</span>` +
+          `<span class="open-tag">Open ↗</span>` +
+        `</span>`;
+      frag.appendChild(a);
+    }
+    listEl.appendChild(frag);
+    rendered = end;
+    updateSentinel();
+  }
+
+  function updateSentinel() {
+    if (rendered >= filtered.length) {
+      io.unobserve(sentinel);
+      ioActive = false;
+      if (filtered.length === 0) { sentinel.innerHTML = ''; return; }
+      sentinel.innerHTML =
+        `<div class="end-msg">${filtered.length} report${filtered.length === 1 ? '' : 's'} total</div>`;
+    } else {
+      sentinel.innerHTML = '<div class="spinner"></div>';
+      if (!ioActive) { io.observe(sentinel); ioActive = true; }
+    }
+  }
+
+  function applyFilter(q) {
+    const lq = q.toLowerCase().trim();
+    filtered = lq
+      ? all.filter(r =>
+          r.run.toLowerCase().includes(lq)  ||
+          r.date.includes(lq)               ||
+          r.inst.toLowerCase().includes(lq) ||
+          r.fc.toLowerCase().includes(lq))
+      : all.slice();
+
+    countEl.textContent = `${filtered.length} / ${all.length}`;
+    listEl.innerHTML = '';
+    rendered = 0;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="empty-msg">No reports match your search.</div>';
+      sentinel.innerHTML = '';
+      io.unobserve(sentinel);
+      ioActive = false;
+    } else {
+      io.observe(sentinel);
+      ioActive = true;
+      renderMore();
+    }
+
+    /* Update dashboard charts to match the same filter */
+    if (chartsReady) {
+      drawCharts(filterMetrics(q), Plotly.react);
+    }
+  }
+
+  const io = new IntersectionObserver(
+    entries => { if (entries[0].isIntersecting) renderMore(); },
+    { rootMargin: '300px' }
+  );
+
+  fetch('api/files')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(files => {
+      /* Build instrument lookup map for metrics enrichment */
+      files.forEach(f => {
+        const runDir = f.name
+          .replace(/\.sav_report\.multiqc\.html$/, '')
+          .replace(/\.html$/, '');
+        instByRunDir[runDir] = f.instrument || '';
+      });
+      /* Enrich any already-loaded metrics entries */
+      metricsAll.forEach(r => { if (!r.inst) r.inst = instByRunDir[r.run_dir] || ''; });
+
+      all = files.map(f => parse(f));
+      applyFilter('');
+    })
+    .catch(err => {
+      listEl.innerHTML = `<div class="error-msg">Could not load report list (${err.message}).</div>`;
+      sentinel.innerHTML = '';
+    });
+
+  let timer;
+  searchEl.addEventListener('input', e => {
+    clearTimeout(timer);
+    timer = setTimeout(() => applyFilter(e.target.value), 200);
+  });
+
+  /* ════════════════════════════════════════════════════════
+     Dashboard toggle
+  ════════════════════════════════════════════════════════ */
+  const dashBody   = document.getElementById('dashBody');
+  const dashToggle = document.getElementById('dashToggle');
+  dashToggle.addEventListener('click', () => {
+    const collapsed = dashBody.classList.toggle('collapsed');
+    dashToggle.textContent = collapsed ? 'Show' : 'Hide';
+  });
+
+  /* ════════════════════════════════════════════════════════
+     Dashboard — initial load
+  ════════════════════════════════════════════════════════ */
+  const CHART_IDS = ['chart-q30-trend','chart-pf-heatmap','chart-occ-heatmap','chart-q30-heatmap'];
+
+  async function loadDashboard() {
+    const dashTitle = document.querySelector('.dashboard-title');
+    dashTitle.dataset.orig = dashTitle.textContent;
+    dashTitle.textContent  = 'Run Quality Dashboard — Loading…';
+
+    try {
+      const resp = await fetch('api/metrics');
+      if (!resp.ok) throw new Error(resp.status);
+      const { runs } = await resp.json();
+
+      dashTitle.textContent = dashTitle.dataset.orig;
+
+      if (!runs || runs.length === 0) {
+        CHART_IDS.forEach(id => {
+          document.getElementById(id).textContent = 'No data';
+          document.getElementById(id).style.cssText =
+            'padding:40px 0;text-align:center;color:var(--muted);font-size:12px';
+        });
+        return;
+      }
+
+      /* Compute stable lane axis from all runs */
+      const laneSet = new Set();
+      runs.forEach(r => { if (r.lanes) Object.keys(r.lanes).forEach(k => laneSet.add(k)); });
+      laneKeys   = Array.from(laneSet).sort((a, b) => laneKey(a) - laneKey(b));
+      laneLabels = laneKeys.map(shortLaneLabel);
+
+      /* 3-month cutoff (shared with drawCharts) */
+      const c = new Date();
+      c.setMonth(c.getMonth() - 3);
+      cutoffStr = c.toISOString().slice(0, 10);
+
+      /* Enrich with instrument names (instByRunDir may already be populated) */
+      runs.forEach(r => { r.inst = instByRunDir[r.run_dir] || ''; });
+      metricsAll = runs;
+
+      /* Initial render */
+      await Promise.all([
+        Plotly.newPlot('chart-q30-trend',  [], {}, PLOTLY_CFG),
+        Plotly.newPlot('chart-pf-heatmap', [], {}, PLOTLY_CFG),
+        Plotly.newPlot('chart-occ-heatmap',[], {}, PLOTLY_CFG),
+        Plotly.newPlot('chart-q30-heatmap',[], {}, PLOTLY_CFG),
+      ]);
+      drawCharts(metricsAll, Plotly.react);
+      chartsReady = true;
+
+      /* If user already typed something, apply it now */
+      if (searchEl.value.trim()) drawCharts(filterMetrics(searchEl.value), Plotly.react);
+
+    } catch (e) {
+      dashTitle.textContent = dashTitle.dataset.orig || 'Run Quality Dashboard';
+      console.warn('Dashboard load failed:', e);
+      CHART_IDS.forEach(id => {
+        const el = document.getElementById(id);
+        el.textContent = 'Failed to load metrics';
+        el.style.cssText = 'padding:40px 0;text-align:center;color:#e05252;font-size:12px';
+      });
+    }
+  }
+
+  loadDashboard();
+</script>
+
+</body>
+</html>
